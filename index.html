@@ -153,19 +153,18 @@
   </div>
 
   <script>
-    // ======= உங்களுடைய FIREBASE RTDB URL-ஐ இங்கே போடவும் =======
-    // கடைசியில் / இருக்கக் கூடாது. உதாரணம்: "https://your-project-default-rtdb.firebaseio.com"
-    const FIREBASE_DB_URL = "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com";
+    // ======= உங்களுடைய FIREBASE RTDB விவரங்கள் (Screenshot-படி) =======
+    const FIREBASE_DB_URL = "https://flexorahome-rrs-default-rtdb.firebaseio.com";
     const ROOM_PATH = "/room1";
 
-    // உங்களுடைய 8-Channel Relay Firebase Key Mapping
+    // உங்களுடைய Exact Firebase Key Mapping
     const deviceMap = [
-      { key: 'led1', name: 'Light 1', keywords: ['light 1', 'led 1', 'first light', 'main light'] },
-      { key: 'led2', name: 'Light 2', keywords: ['light 2', 'led 2', 'second light'] },
-      { key: 'led3', name: 'Warm Light', keywords: ['warm light', 'light 3', 'led 3', 'night light'] },
-      { key: 'socket1', name: 'Socket 1', keywords: ['socket 1', 'first socket', 'plug 1'] },
-      { key: 'socket2', name: 'Socket 2', keywords: ['socket 2', 'second socket', 'plug 2'] },
-      { key: 'fan', name: 'Fan', keywords: ['fan'] }
+      { key: 'light1', name: 'Light 1', keywords: ['light 1', 'led 1', 'first light', 'main light', 'light one'] },
+      { key: 'light2', name: 'Light 2', keywords: ['light 2', 'led 2', 'second light', 'light two'] },
+      { key: 'light3', name: 'Light 3', keywords: ['warm light', 'light 3', 'led 3', 'night light', 'light three'] },
+      { key: 'socket2', name: 'Socket 2', keywords: ['socket 2', 'second socket', 'plug 2', 'socket two'] },
+      { key: 'socket', name: 'Socket 1', keywords: ['socket 1', 'first socket', 'plug 1', 'socket one', 'socket'] },
+      { key: 'pirEnabled', name: 'PIR Sensor', keywords: ['pir', 'motion sensor', 'auto light', 'sensor'] }
     ];
 
     let isSystemRunning = false;
@@ -231,23 +230,49 @@
       core.classList.add('listening');
       setTimeout(() => core.classList.remove('listening'), 1800);
 
-      // Fan Speed Commands (0, 1, 2, 3)
+      // All ON / OFF Command
+      if (text.includes('all on') || text.includes('everything on')) {
+        sendToESP8266('light1', 1);
+        sendToESP8266('light2', 1);
+        sendToESP8266('light3', 1);
+        sendToESP8266('socket', 1);
+        sendToESP8266('socket2', 1);
+        sendToESP8266('fanSpeed', 4);
+        speak('All appliances turned on.');
+        return;
+      }
+      if (text.includes('all off') || text.includes('everything off')) {
+        sendToESP8266('light1', 0);
+        sendToESP8266('light2', 0);
+        sendToESP8266('light3', 0);
+        sendToESP8266('socket', 0);
+        sendToESP8266('socket2', 0);
+        sendToESP8266('fanSpeed', 0);
+        speak('All appliances turned off.');
+        return;
+      }
+
+      // Fan Speed Commands (0, 1, 2, 3, 4) -> Firebase Key: fanSpeed
       if (text.includes('fan')) {
-        if (text.includes('off') || text.includes('stop')) {
-          sendToESP8266('fan', 0);
+        if (text.includes('off') || text.includes('stop') || text.includes('zero')) {
+          sendToESP8266('fanSpeed', 0);
           speak('Fan turned off.');
           return;
-        } else if (text.includes('low') || text.includes('speed 1') || text.includes('slow')) {
-          sendToESP8266('fan', 1);
-          speak('Fan set to low speed.');
+        } else if (text.includes('speed 1') || text.includes('speed one') || text.includes('low')) {
+          sendToESP8266('fanSpeed', 1);
+          speak('Fan set to speed 1.');
           return;
-        } else if (text.includes('medium') || text.includes('speed 2')) {
-          sendToESP8266('fan', 2);
-          speak('Fan set to medium speed.');
+        } else if (text.includes('speed 2') || text.includes('speed two') || text.includes('medium')) {
+          sendToESP8266('fanSpeed', 2);
+          speak('Fan set to speed 2.');
           return;
-        } else if (text.includes('high') || text.includes('full') || text.includes('speed 3') || text.includes('on')) {
-          sendToESP8266('fan', 3);
-          speak('Fan set to high speed.');
+        } else if (text.includes('speed 3') || text.includes('speed three') || text.includes('high')) {
+          sendToESP8266('fanSpeed', 3);
+          speak('Fan set to speed 3.');
+          return;
+        } else if (text.includes('speed 4') || text.includes('speed four') || text.includes('full') || text.includes('max') || text.includes('on')) {
+          sendToESP8266('fanSpeed', 4);
+          speak('Fan set to full speed.');
           return;
         }
       }
@@ -264,13 +289,14 @@
 
       // Match Appliance & Send to Firebase
       let matched = false;
-      deviceMap.forEach((dev) => {
-        if (dev.key !== 'fan' && dev.keywords.some(kw => text.includes(kw))) {
+      for (const dev of deviceMap) {
+        if (dev.keywords.some(kw => text.includes(kw))) {
           sendToESP8266(dev.key, stateValue);
           speak(`${dev.name} turned ${stateValue === 1 ? 'on' : 'off'}.`);
           matched = true;
+          break; // Prevent socket2 from also triggering socket
         }
-      });
+      }
 
       if (!matched) {
         speak('Device not found.');
