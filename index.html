@@ -80,7 +80,7 @@
       position: absolute;
       border-radius: 50%;
       border: 2px solid transparent;
-      transition: border-color 0.2s ease, opacity 0.2s ease;
+      transition: border-color 0.25s ease, opacity 0.25s ease;
     }
 
     .ring-outer {
@@ -120,30 +120,34 @@
       transition: border-color 0.2s ease, color 0.2s ease, text-shadow 0.2s ease;
     }
 
-    /* Active State: Speaking / Wake Word Detected */
-    .speaking .ring-inner {
+    /* Alexa-style Wake State (Active Listening for Command) */
+    .awake .ring-inner {
       border-color: var(--neon-active);
       color: var(--neon-active);
-      box-shadow: 0 0 calc(var(--voice-glow) + 15px) var(--neon-active), inset 0 0 25px var(--neon-active);
-      text-shadow: 0 0 15px var(--neon-active);
+      background: radial-gradient(circle, rgba(0,255,170,0.28) 0%, rgba(0,210,255,0.06) 70%);
+      box-shadow: 0 0 calc(var(--voice-glow) + 25px) var(--neon-active), inset 0 0 30px var(--neon-active);
+      text-shadow: 0 0 18px var(--neon-active);
     }
 
-    .speaking .ring-outer {
+    .awake .ring-outer {
       border-top-color: var(--neon-active);
-      animation: spin 1.5s linear infinite;
+      border-bottom-color: var(--neon-active);
+      animation: spin 1.2s linear infinite;
     }
 
-    .speaking .ring-middle {
+    .awake .ring-middle {
       border-left-color: var(--neon-active);
       border-right-color: var(--neon-active);
-      animation: spin-reverse 1.2s linear infinite;
+      animation: spin-reverse 0.9s linear infinite;
+      opacity: 1;
     }
 
     /* Executing Command Flash */
     .processing .ring-inner {
       border-color: var(--neon-warn);
       color: var(--neon-warn);
-      box-shadow: 0 0 55px var(--neon-warn), inset 0 0 30px var(--neon-warn);
+      box-shadow: 0 0 60px var(--neon-warn), inset 0 0 30px var(--neon-warn);
+      text-shadow: 0 0 15px var(--neon-warn);
     }
 
     @keyframes spin {
@@ -177,6 +181,9 @@
     const FIREBASE_DB_URL = "https://flexorahome-rrs-default-rtdb.firebaseio.com";
     const ROOM_PATH = "/room1";
 
+    // Wake Words (Recognizes variations like Avion, Avian, Avia)
+    const WAKE_WORDS = ['avion', 'avian', 'avia', 'hey avion', 'hey avian', 'hey avia'];
+
     // Firebase Key Mapping
     const deviceMap = [
       { key: 'light1', name: 'Light 1', keywords: ['light 1', 'led 1', 'first light', 'main light', 'light one'] },
@@ -188,15 +195,84 @@
     ];
 
     let isSystemRunning = false;
+    let isAwake = false; // True when waiting for command after wake word
+    let awakeTimer = null;
+    let audioCtx = null;
     let wakeLock = null;
     let recognition = null;
     const core = document.getElementById('avion-core');
+    const micStatus = document.getElementById('mic-status');
 
-    // 1. Real-Time Microphone Audio Visualizer (Web Audio API)
+    // 1. Alexa-style Chime Sounds (No external MP3 needed)
+    function playChime(type = 'wake') {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      const now = audioCtx.currentTime;
+      if (type === 'wake') {
+        // Rising pleasant Alexa-style "Ding-Dong" wake tone
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      } else if (type === 'confirm') {
+        // Soft success blip
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(990, now + 0.08);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now);
+        osc.stop(now + 0.23);
+      } else if (type === 'sleep') {
+        // Falling tone when returning to standby
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(480, now);
+        osc.frequency.exponentialRampToValueAtTime(280, now + 0.18);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      }
+    }
+
+    // 2. Wake Up AVION (8-second listening window)
+    function wakeUpAvion() {
+      isAwake = true;
+      core.classList.add('awake');
+      micStatus.innerText = 'ACTIVE LISTENING...';
+      playChime('wake');
+
+      if (awakeTimer) clearTimeout(awakeTimer);
+      awakeTimer = setTimeout(() => {
+        if (isAwake) {
+          goToSleep();
+        }
+      }, 8000);
+    }
+
+    function goToSleep() {
+      isAwake = false;
+      core.classList.remove('awake');
+      micStatus.innerText = 'ALWAYS LISTENING';
+      playChime('sleep');
+      if (awakeTimer) clearTimeout(awakeTimer);
+    }
+
+    // 3. Real-Time Microphone Audio Visualizer
     async function startVoiceVisualizer() {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const analyser = audioCtx.createAnalyser();
         const microphone = audioCtx.createMediaStreamSource(stream);
         microphone.connect(analyser);
@@ -212,19 +288,11 @@
           }
           const average = sum / dataArray.length;
 
-          // Normalize volume (0 to ~100) into CSS scale (1.0 to 1.38)
-          const voiceScale = Math.min(1.38, Math.max(1, 1 + (average / 160)));
-          const voiceGlow = Math.min(75, Math.max(25, 25 + average * 1.1));
+          const voiceScale = Math.min(1.42, Math.max(1, 1 + (average / 145)));
+          const voiceGlow = Math.min(80, Math.max(25, 25 + average * 1.2));
 
           core.style.setProperty('--voice-scale', voiceScale.toFixed(3));
           core.style.setProperty('--voice-glow', `${voiceGlow.toFixed(0)}px`);
-
-          // Auto turn green whenever voice crosses noise threshold
-          if (average > 18) {
-            core.classList.add('speaking');
-          } else {
-            core.classList.remove('speaking');
-          }
 
           requestAnimationFrame(animateVoice);
         }
@@ -235,10 +303,12 @@
       }
     }
 
-    // 2. Firebase-க்கு டேட்டா அனுப்பும் ஃபங்க்ஷன்
+    // 4. Firebase-க்கு டேட்டா அனுப்பும் ஃபங்க்ஷன்
     async function sendToESP8266(key, value) {
       core.classList.add('processing');
-      setTimeout(() => core.classList.remove('processing'), 1000);
+      playChime('confirm');
+      setTimeout(() => core.classList.remove('processing'), 900);
+
       try {
         const url = `${FIREBASE_DB_URL}${ROOM_PATH}/${key}.json`;
         const response = await fetch(url, {
@@ -253,7 +323,7 @@
       }
     }
 
-    // 3. Screen Wake Lock
+    // 5. Screen Wake Lock
     async function requestWakeLock() {
       try {
         if ('wakeLock' in navigator) {
@@ -274,7 +344,7 @@
       }
     });
 
-    // 4. Voice Response (TTS)
+    // 6. Voice Response (TTS)
     function speak(text) {
       const synth = window.speechSynthesis;
       if (synth.speaking) synth.cancel();
@@ -284,23 +354,46 @@
       synth.speak(utter);
     }
 
-    // 5. Command Parser ("Hey Avian ...")
-    function processCommand(rawText) {
+    // 7. Command Parser (Supports both 1-step and 2-step Alexa flow)
+    function handleSpeech(rawText, isFinal) {
       const text = rawText.toLowerCase().trim();
-      console.log('Heard Final:', text);
+      const hasWakeWord = WAKE_WORDS.some(w => text.includes(w));
 
-      if (!text.includes('avian') && !text.includes('avion')) {
+      // Trigger wake chime & green ring immediately on wake word
+      if (hasWakeWord && !isAwake) {
+        wakeUpAvion();
+        // If user only said "Hey Avian" and paused, stop here and wait for command
+        if (!isFinal) return;
+      }
+
+      if (!isFinal) return;
+      if (!isAwake && !hasWakeWord) return;
+
+      // Remove wake word from command text if present
+      let cleanText = text;
+      WAKE_WORDS.forEach(w => {
+        cleanText = cleanText.replace(w, '').trim();
+      });
+
+      // User just said "Hey Avian"
+      if (cleanText.length < 3) {
         return;
       }
 
+      // Reset timer and execute command
+      isAwake = false;
+      core.classList.remove('awake');
+      micStatus.innerText = 'ALWAYS LISTENING';
+      if (awakeTimer) clearTimeout(awakeTimer);
+
       // All ON / OFF
-      if (text.includes('all on') || text.includes('everything on')) {
+      if (cleanText.includes('all on') || cleanText.includes('everything on')) {
         ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 1));
         sendToESP8266('fanSpeed', 4);
         speak('All appliances turned on.');
         return;
       }
-      if (text.includes('all off') || text.includes('everything off')) {
+      if (cleanText.includes('all off') || cleanText.includes('everything off')) {
         ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 0));
         sendToESP8266('fanSpeed', 0);
         speak('All appliances turned off.');
@@ -308,24 +401,24 @@
       }
 
       // Fan Speed Commands (0 to 4)
-      if (text.includes('fan')) {
-        if (text.includes('off') || text.includes('stop') || text.includes('zero')) {
+      if (cleanText.includes('fan')) {
+        if (cleanText.includes('off') || cleanText.includes('stop') || cleanText.includes('zero')) {
           sendToESP8266('fanSpeed', 0);
           speak('Fan turned off.');
           return;
-        } else if (text.includes('speed 1') || text.includes('speed one') || text.includes('low')) {
+        } else if (cleanText.includes('speed 1') || cleanText.includes('speed one') || cleanText.includes('low')) {
           sendToESP8266('fanSpeed', 1);
           speak('Fan set to speed 1.');
           return;
-        } else if (text.includes('speed 2') || text.includes('speed two') || text.includes('medium')) {
+        } else if (cleanText.includes('speed 2') || cleanText.includes('speed two') || cleanText.includes('medium')) {
           sendToESP8266('fanSpeed', 2);
           speak('Fan set to speed 2.');
           return;
-        } else if (text.includes('speed 3') || text.includes('speed three') || text.includes('high')) {
+        } else if (cleanText.includes('speed 3') || cleanText.includes('speed three') || cleanText.includes('high')) {
           sendToESP8266('fanSpeed', 3);
           speak('Fan set to speed 3.');
           return;
-        } else if (text.includes('speed 4') || text.includes('speed four') || text.includes('full') || text.includes('max') || text.includes('on')) {
+        } else if (cleanText.includes('speed 4') || cleanText.includes('speed four') || cleanText.includes('full') || cleanText.includes('max') || cleanText.includes('on')) {
           sendToESP8266('fanSpeed', 4);
           speak('Fan set to full speed.');
           return;
@@ -334,18 +427,18 @@
 
       // ON / OFF Intent
       let stateValue = null;
-      if (text.includes('turn on') || text.includes('switch on') || text.includes('on')) stateValue = 1;
-      else if (text.includes('turn off') || text.includes('switch off') || text.includes('off')) stateValue = 0;
+      if (cleanText.includes('turn on') || cleanText.includes('switch on') || cleanText.includes('on')) stateValue = 1;
+      else if (cleanText.includes('turn off') || cleanText.includes('switch off') || cleanText.includes('off')) stateValue = 0;
 
       if (stateValue === null) {
-        speak('Listening.');
+        speak('Sorry, I did not catch that command.');
         return;
       }
 
       // Match Device & Send to Firebase
       let matched = false;
       for (const dev of deviceMap) {
-        if (dev.keywords.some(kw => text.includes(kw))) {
+        if (dev.keywords.some(kw => cleanText.includes(kw))) {
           sendToESP8266(dev.key, stateValue);
           speak(`${dev.name} turned ${stateValue === 1 ? 'on' : 'off'}.`);
           matched = true;
@@ -358,32 +451,25 @@
       }
     }
 
-    // 6. Continuous Speech Recognition (Instant Reactive)
+    // 8. Continuous Speech Recognition
     function startSpeechRecognition() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) return;
 
       recognition = new SpeechRecognition();
       recognition.continuous = true;
-      recognition.interimResults = true; // Instant reaction while speaking
+      recognition.interimResults = true;
       recognition.lang = 'en-IN';
 
       recognition.onstart = () => {
         document.getElementById('mic-dot').classList.add('active');
-        document.getElementById('mic-status').innerText = 'ALWAYS LISTENING';
+        if (!isAwake) micStatus.innerText = 'ALWAYS LISTENING';
       };
 
       recognition.onresult = (event) => {
         const result = event.results[event.results.length - 1];
         const transcript = result[0].transcript;
-
-        // Show active ring glow immediately when any speech is detected
-        core.classList.add('speaking');
-
-        // Execute command once phrase is finalized
-        if (result.isFinal) {
-          processCommand(transcript);
-        }
+        handleSpeech(transcript, result.isFinal);
       };
 
       recognition.onend = () => {
@@ -397,14 +483,15 @@
       recognition.start();
     }
 
-    // Master Start (Tap AVION once to enable Mic + Visualizer + WakeLock)
+    // Master Start (Tap AVION circle once)
     function startAvianSystem() {
       if (isSystemRunning) return;
       isSystemRunning = true;
       requestWakeLock();
       startVoiceVisualizer();
       startSpeechRecognition();
-      speak('Avian online.');
+      playChime('wake');
+      speak('Avion online.');
     }
   </script>
 </body>
