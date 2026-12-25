@@ -2,59 +2,71 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>Avian - Smart Home Assistant</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>AVION - Smart Home AI</title>
   <style>
+    :root {
+      --bg-dark: #050a14;
+      --neon-blue: #00d2ff;
+      --royal-blue: #0340ab;
+      --neon-active: #00ffaa;
+      --card-bg: rgba(10, 25, 47, 0.7);
+      --border-color: rgba(0, 210, 255, 0.3);
+    }
+
     * {
+      box-sizing: border-box;
       margin: 0;
       padding: 0;
-      box-sizing: border-box;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
 
     body {
-      background-color: #050811; /* Deep dark to prevent AMOLED burn-in */
+      background-color: var(--bg-dark);
       color: #ffffff;
       height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
+      padding: 20px;
       overflow: hidden;
-      padding: 30px 20px;
     }
 
+    /* Header */
     .header {
-      text-align: center;
       width: 100%;
-    }
-
-    .header h1 {
-      font-size: 1.8rem;
-      letter-spacing: 6px;
-      color: #00d2ff;
-      text-shadow: 0 0 15px rgba(0, 210, 255, 0.5);
-    }
-
-    .status-badge {
-      display: inline-block;
-      margin-top: 8px;
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-size: 0.75rem;
-      background: rgba(0, 210, 255, 0.1);
-      border: 1px solid rgba(0, 210, 255, 0.3);
-      color: #00d2ff;
-    }
-
-    /* Jarvis / Avian Core Animation */
-    .avian-core-container {
-      position: relative;
-      width: 240px;
-      height: 240px;
       display: flex;
+      justify-content: space-between;
       align-items: center;
+      font-size: 0.9rem;
+      letter-spacing: 2px;
+      color: var(--neon-blue);
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #ff4d4d;
+      margin-right: 6px;
+      box-shadow: 0 0 8px #ff4d4d;
+    }
+
+    .status-dot.active {
+      background-color: var(--neon-active);
+      box-shadow: 0 0 10px var(--neon-active);
+    }
+
+    /* Jarvis-style AVION Core Animation */
+    .core-container {
+      position: relative;
+      width: 220px;
+      height: 220px;
+      display: flex;
       justify-content: center;
+      align-items: center;
       cursor: pointer;
     }
 
@@ -64,57 +76,51 @@
       border: 2px solid transparent;
     }
 
-    .ring-1 {
-      width: 230px;
-      height: 230px;
-      border-top-color: #00d2ff;
-      border-bottom-color: #0340ab;
+    .ring-outer {
+      width: 220px;
+      height: 220px;
+      border-top: 3px solid var(--neon-blue);
+      border-bottom: 3px solid var(--royal-blue);
       animation: spin 6s linear infinite;
     }
 
-    .ring-2 {
-      width: 190px;
-      height: 190px;
-      border-left-color: #00d2ff;
-      border-right-color: #00d2ff;
-      border-style: dashed;
-      animation: spin-reverse 10s linear infinite;
+    .ring-middle {
+      width: 170px;
+      height: 170px;
+      border-left: 3px solid var(--neon-blue);
+      border-right: 3px solid var(--neon-blue);
+      animation: spin-reverse 4s linear infinite;
+      opacity: 0.7;
     }
 
-    .ring-3 {
-      width: 150px;
-      height: 150px;
-      border: 2px solid rgba(0, 210, 255, 0.4);
-      animation: pulse 2.5s ease-in-out infinite;
-    }
-
-    .core {
-      width: 100px;
-      height: 100px;
-      border-radius: 50%;
-      background: radial-gradient(circle, #00d2ff 0%, #0340ab 60%, #050811 100%);
-      box-shadow: 0 0 30px rgba(0, 210, 255, 0.6);
+    .ring-inner {
+      width: 120px;
+      height: 120px;
+      background: radial-gradient(circle, rgba(0,210,255,0.2) 0%, rgba(3,64,171,0.05) 70%);
+      border: 2px solid var(--neon-blue);
+      box-shadow: 0 0 25px rgba(0, 210, 255, 0.4), inset 0 0 20px rgba(0, 210, 255, 0.3);
       display: flex;
-      align-items: center;
       justify-content: center;
+      align-items: center;
+      font-weight: bold;
+      letter-spacing: 3px;
+      font-size: 1.2rem;
+      color: var(--neon-blue);
+      text-shadow: 0 0 10px var(--neon-blue);
       transition: all 0.3s ease;
     }
 
-    /* Active listening state */
-    .listening .core {
-      background: radial-gradient(circle, #00ffcc 0%, #00a896 60%, #050811 100%);
-      box-shadow: 0 0 50px rgba(0, 255, 204, 0.9);
-      transform: scale(1.15);
+    /* Active listening pulse */
+    .listening .ring-inner {
+      border-color: var(--neon-active);
+      color: var(--neon-active);
+      box-shadow: 0 0 40px var(--neon-active), inset 0 0 25px var(--neon-active);
+      transform: scale(1.08);
     }
 
-    .listening .ring-1 {
-      animation: spin 1.5s linear infinite;
-      border-top-color: #00ffcc;
-    }
-
-    .listening .ring-3 {
-      border-color: rgba(0, 255, 204, 0.8);
-      animation: pulse-fast 0.8s ease-in-out infinite;
+    .listening .ring-outer {
+      border-top-color: var(--neon-active);
+      animation: spin 2s linear infinite;
     }
 
     @keyframes spin {
@@ -127,190 +133,285 @@
       100% { transform: rotate(0deg); }
     }
 
-    @keyframes pulse {
-      0%, 100% { transform: scale(1); opacity: 0.4; }
-      50% { transform: scale(1.08); opacity: 0.9; }
-    }
-
-    @keyframes pulse-fast {
-      0%, 100% { transform: scale(1); opacity: 0.6; }
-      50% { transform: scale(1.25); opacity: 1; }
-    }
-
-    .output-box {
+    /* Transcript Display */
+    .transcript-box {
       width: 100%;
       max-width: 400px;
       text-align: center;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 16px;
-      padding: 16px;
+      min-height: 60px;
+      padding: 10px;
+    }
+
+    #status-text {
+      font-size: 0.85rem;
+      color: rgba(255, 255, 255, 0.6);
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
     }
 
     #transcript {
-      font-size: 1.05rem;
-      color: #e0f7fa;
-      min-height: 24px;
-      margin-bottom: 8px;
+      font-size: 1.1rem;
+      color: #ffffff;
+      font-weight: 500;
     }
 
-    #action-log {
-      font-size: 0.85rem;
-      color: #00ffcc;
-      font-family: monospace;
+    /* 8-Channel Relay Sync Grid */
+    .relay-grid {
+      width: 100%;
+      max-width: 420px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 10px;
     }
 
-    .start-btn {
-      margin-top: 15px;
-      padding: 10px 24px;
-      background: #0340ab;
-      color: white;
-      border: 1px solid #00d2ff;
-      border-radius: 25px;
-      font-size: 0.9rem;
-      cursor: pointer;
+    .relay-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 10px 5px;
+      text-align: center;
+      font-size: 0.72rem;
+      transition: all 0.25s ease;
+    }
+
+    .relay-card.on {
+      background: rgba(0, 210, 255, 0.2);
+      border-color: var(--neon-blue);
+      box-shadow: 0 0 12px rgba(0, 210, 255, 0.3);
+    }
+
+    .relay-card .name {
+      display: block;
+      margin-bottom: 4px;
+      color: #ddd;
+    }
+
+    .relay-card .state {
+      font-weight: bold;
+      color: #ff5c5c;
+    }
+
+    .relay-card.on .state {
+      color: var(--neon-active);
+    }
+
+    .tap-hint {
+      font-size: 0.75rem;
+      color: rgba(255, 255, 255, 0.4);
+      margin-top: 8px;
     }
   </style>
 </head>
 <body>
 
+  <!-- Top Header -->
   <div class="header">
-    <h1>AVIAN</h1>
-    <div class="status-badge" id="status">Tap "Start Avian" to Begin</div>
+    <div><span id="mic-dot" class="status-dot"></span><span id="mic-status">STANDBY</span></div>
+    <div><span id="wake-status">WAKE LOCK: OFF</span></div>
   </div>
 
-  <!-- Jarvis Style Animation Core -->
-  <div class="avian-core-container" id="coreContainer" onclick="startAvian()">
-    <div class="ring ring-1"></div>
-    <div class="ring ring-2"></div>
-    <div class="ring ring-3"></div>
-    <div class="core"></div>
+  <!-- Jarvis Core Animation -->
+  <div class="core-container" id="avion-core" onclick="startAvianSystem()">
+    <div class="ring ring-outer"></div>
+    <div class="ring ring-middle"></div>
+    <div class="ring ring-inner">AVION</div>
   </div>
 
-  <div class="output-box">
-    <div id="transcript">"Hey Avian, turn on lights"</div>
-    <div id="action-log">Waiting for wake word...</div>
-    <button class="start-btn" id="startBtn" onclick="startAvian()">Start Avian & Keep Screen On</button>
+  <!-- Voice Feedback Text -->
+  <div class="transcript-box">
+    <div id="status-text">Tap core to initialize AVION</div>
+    <div id="transcript">"Hey Avian, turn on light 1"</div>
   </div>
+
+  <!-- 8-Channel Relay Live Sync Dashboard -->
+  <div class="relay-grid" id="relay-grid">
+    <!-- JS will populate 8 relays here -->
+  </div>
+  <div class="tap-hint">ESP8266 Sync Ready • Touch any card to toggle manually</div>
 
   <script>
+    // 1. 8-Channel Relay Mapping (Matches your Home Automation Setup)
+    const devices = [
+      { id: 'relay1', name: 'LED 1 (22W)', state: false, keywords: ['light 1', 'led 1', 'first light', 'main light'] },
+      { id: 'relay2', name: 'LED 2 (22W)', state: false, keywords: ['light 2', 'led 2', 'second light'] },
+      { id: 'relay3', name: 'Warm LED 3', state: false, keywords: ['warm light', 'light 3', 'led 3', 'night light'] },
+      { id: 'relay4', name: 'Socket 1', state: false, keywords: ['socket 1', 'first socket', 'plug 1'] },
+      { id: 'relay5', name: 'Socket 2', state: false, keywords: ['socket 2', 'second socket', 'plug 2'] },
+      { id: 'relay6', name: 'Fan Low', state: false, keywords: ['fan low', 'fan speed 1'] },
+      { id: 'relay7', name: 'Fan Med', state: false, keywords: ['fan medium', 'fan speed 2'] },
+      { id: 'relay8', name: 'Fan High', state: false, keywords: ['fan high', 'fan full', 'fan speed 3', 'fan'] }
+    ];
+
+    let isSystemRunning = false;
     let wakeLock = null;
     let recognition = null;
-    let isListeningForCommand = false;
 
-    const statusEl = document.getElementById('status');
-    const transcriptEl = document.getElementById('transcript');
-    const actionLogEl = document.getElementById('action-log');
-    const coreContainer = document.getElementById('coreContainer');
-    const startBtn = document.getElementById('startBtn');
+    // Render Relay Cards
+    function renderRelays() {
+      const grid = document.getElementById('relay-grid');
+      grid.innerHTML = '';
+      devices.forEach((dev, index) => {
+        const card = document.createElement('div');
+        card.className = `relay-card ${dev.state ? 'on' : ''}`;
+        card.onclick = () => toggleDevice(index, !dev.state, 'manual');
+        card.innerHTML = `
+          <span class="name">${dev.name}</span>
+          <span class="state">${dev.state ? 'ON' : 'OFF'}</span>
+        `;
+        grid.appendChild(card);
+      });
+    }
 
-    // 1. Keep Screen On (Wake Lock API)
-    async function enableWakeLock() {
+    // 2. Screen Wake Lock API (Keeps Android 14 screen ON)
+    async function requestWakeLock() {
       try {
         if ('wakeLock' in navigator) {
           wakeLock = await navigator.wakeLock.request('screen');
-          console.log('Wake Lock Active');
+          document.getElementById('wake-status').innerText = 'WAKE LOCK: ON';
+          wakeLock.addEventListener('release', () => {
+            document.getElementById('wake-status').innerText = 'WAKE LOCK: OFF';
+          });
         }
       } catch (err) {
-        console.error('Wake Lock Error:', err);
+        console.error('WakeLock error:', err);
       }
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && wakeLock !== null) {
-        enableWakeLock();
+      if (document.visibilityState === 'visible' && isSystemRunning) {
+        requestWakeLock();
       }
     });
 
-    // 2. Voice Output (TTS)
+    // 3. Voice Synthesis (TTS Response)
     function speak(text) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'en-US';
-      utterance.rate = 1.0;
-      window.speechSynthesis.speak(utterance);
+      const synth = window.speechSynthesis;
+      if (synth.speaking) synth.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.05;
+      utter.pitch = 0.95;
+      synth.speak(utter);
     }
 
-    // 3. Command Parser (Here we will connect ESP8266 later)
-    function processCommand(cmd) {
-      cmd = cmd.toLowerCase();
-      actionLogEl.innerText = `Processing: "${cmd}"`;
+    // 4. Device Toggle & ESP8266 Sync Hook
+    function toggleDevice(index, newState, source = 'voice') {
+      devices[index].state = newState;
+      renderRelays();
 
-      if (cmd.includes('turn on') && cmd.includes('light')) {
-        actionLogEl.innerText = 'CMD -> RELAY 1 & 2: ON';
-        speak('Turning on the lights.');
-      } else if (cmd.includes('turn off') && cmd.includes('light')) {
-        actionLogEl.innerText = 'CMD -> RELAY 1 & 2: OFF';
-        speak('Turning off the lights.');
-      } else if (cmd.includes('turn on') && cmd.includes('fan')) {
-        actionLogEl.innerText = 'CMD -> FAN RELAY: ON';
-        speak('Turning on the fan.');
-      } else if (cmd.includes('turn off') && cmd.includes('fan')) {
-        actionLogEl.innerText = 'CMD -> FAN RELAY: OFF';
-        speak('Turning off the fan.');
-      } else if (cmd.includes('socket')) {
-        actionLogEl.innerText = 'CMD -> SOCKET TOGGLE';
-        speak('Toggling the socket.');
-      } else {
-        actionLogEl.innerText = `Unrecognized: "${cmd}"`;
-        speak('Sorry, I did not catch that device.');
+      const dev = devices[index];
+      const actionStr = newState ? 'ON' : 'OFF';
+      
+      // Placeholder for future MQTT / Firebase / HTTP call to ESP8266
+      console.log(`[ESP8266 SYNC] -> ${dev.id}: ${actionStr} (via ${source})`);
+      
+      // Example future payload:
+      // fetch(`http://ESP8266_IP/control?relay=${index+1}&state=${newState ? 1 : 0}`)
+    }
+
+    // 5. Command Parser ("Hey Avian ...")
+    function processCommand(rawText) {
+      const text = rawText.toLowerCase().trim();
+      document.getElementById('transcript').innerText = `"${text}"`;
+
+      // Check Wake Word
+      if (!text.includes('avian') && !text.includes('avion')) {
+        return; // Ignore background noise without wake word
+      }
+
+      const core = document.getElementById('avion-core');
+      core.classList.add('listening');
+      setTimeout(() => core.classList.remove('listening'), 1800);
+
+      // Turn ALL ON / OFF
+      if (text.includes('all on') || text.includes('everything on')) {
+        devices.forEach((_, i) => toggleDevice(i, true));
+        speak('All systems turned on.');
+        return;
+      }
+      if (text.includes('all off') || text.includes('everything off')) {
+        devices.forEach((_, i) => toggleDevice(i, false));
+        speak('All systems turned off.');
+        return;
+      }
+
+      // Determine Intent (ON / OFF)
+      let turnOn = null;
+      if (text.includes('turn on') || text.includes('switch on') || text.includes('on ')) turnOn = true;
+      else if (text.includes('turn off') || text.includes('switch off') || text.includes('off ')) turnOn = false;
+
+      if (turnOn === null) {
+        speak('Yes, I am listening. Please specify to turn on or off.');
+        return;
+      }
+
+      // Match Device
+      let matched = false;
+      devices.forEach((dev, index) => {
+        if (dev.keywords.some(kw => text.includes(kw))) {
+          toggleDevice(index, turnOn);
+          speak(`${dev.name} turned ${turnOn ? 'on' : 'off'}.`);
+          matched = true;
+        }
+      });
+
+      if (!matched) {
+        speak('Sorry, I could not find that appliance.');
       }
     }
 
-    // 4. Start Continuous Voice Recognition
-    function startAvian() {
-      enableWakeLock();
-      startBtn.style.display = 'none';
-      statusEl.innerText = 'Online • Always Synced';
-
+    // 6. Continuous Speech Recognition Setup
+    function startSpeechRecognition() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
-        statusEl.innerText = 'Browser does not support Speech API';
+        document.getElementById('status-text').innerText = 'Browser does not support Speech API (Use Chrome)';
         return;
       }
 
       recognition = new SpeechRecognition();
       recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = 'en-IN'; // Better for Indian English accent
+      recognition.interimResults = false;
+      recognition.lang = 'en-IN'; // Works best for Indian English accent
 
-      recognition.onresult = (event) => {
-        let finalTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          finalTranscript += event.results[i][0].transcript;
-        }
-        
-        const text = finalTranscript.toLowerCase().trim();
-        transcriptEl.innerText = text;
-
-        // Check for Wake Word "hey avian" or "avian"
-        if (text.includes('hey avian') || text.includes('avian')) {
-          coreContainer.classList.add('listening');
-          statusEl.innerText = 'Listening...';
-          
-          // If user gave the full command in one sentence (e.g., "Hey Avian turn on lights")
-          const parts = text.split('avian');
-          if (parts.length > 1 && parts[1].trim().length > 3) {
-            processCommand(parts[1].trim());
-            setTimeout(() => {
-              coreContainer.classList.remove('listening');
-              statusEl.innerText = 'Online • Always Synced';
-            }, 2000);
-          }
-        }
+      recognition.onstart = () => {
+        document.getElementById('mic-dot').classList.add('active');
+        document.getElementById('mic-status').innerText = 'ALWAYS LISTENING';
+        document.getElementById('status-text').innerText = 'Say "Hey Avian..." followed by a command';
       };
 
-      // Auto-restart recognition if Chrome pauses it
-      recognition.onend = () => {
-        recognition.start();
+      recognition.onresult = (event) => {
+        const latest = event.results[event.results.length - 1][0].transcript;
+        processCommand(latest);
       };
 
       recognition.onerror = (event) => {
         console.log('Speech error:', event.error);
       };
 
+      // Auto-restart if Android pauses recognition
+      recognition.onend = () => {
+        if (isSystemRunning) {
+          setTimeout(() => {
+            try { recognition.start(); } catch(e) {}
+          }, 300);
+        }
+      };
+
       recognition.start();
-      speak('Avian is online and ready.');
     }
+
+    // Master Start Function (Needs 1 tap on Android Chrome for Mic + WakeLock permissions)
+    function startAvianSystem() {
+      if (isSystemRunning) return;
+      isSystemRunning = true;
+      requestWakeLock();
+      startSpeechRecognition();
+      speak('Avian system online and standing by.');
+    }
+
+    // Initialize UI
+    renderRelays();
   </script>
 </body>
 </html>
