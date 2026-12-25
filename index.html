@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Avian - Smart Home Assistant</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background-color: #050811; /* Deep dark to prevent AMOLED burn-in */
+      color: #ffffff;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+      padding: 30px 20px;
+    }
+
+    .header {
+      text-align: center;
+      width: 100%;
+    }
+
+    .header h1 {
+      font-size: 1.8rem;
+      letter-spacing: 6px;
+      color: #00d2ff;
+      text-shadow: 0 0 15px rgba(0, 210, 255, 0.5);
+    }
+
+    .status-badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      background: rgba(0, 210, 255, 0.1);
+      border: 1px solid rgba(0, 210, 255, 0.3);
+      color: #00d2ff;
+    }
+
+    /* Jarvis / Avian Core Animation */
+    .avian-core-container {
+      position: relative;
+      width: 240px;
+      height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid transparent;
+    }
+
+    .ring-1 {
+      width: 230px;
+      height: 230px;
+      border-top-color: #00d2ff;
+      border-bottom-color: #0340ab;
+      animation: spin 6s linear infinite;
+    }
+
+    .ring-2 {
+      width: 190px;
+      height: 190px;
+      border-left-color: #00d2ff;
+      border-right-color: #00d2ff;
+      border-style: dashed;
+      animation: spin-reverse 10s linear infinite;
+    }
+
+    .ring-3 {
+      width: 150px;
+      height: 150px;
+      border: 2px solid rgba(0, 210, 255, 0.4);
+      animation: pulse 2.5s ease-in-out infinite;
+    }
+
+    .core {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #00d2ff 0%, #0340ab 60%, #050811 100%);
+      box-shadow: 0 0 30px rgba(0, 210, 255, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+    }
+
+    /* Active listening state */
+    .listening .core {
+      background: radial-gradient(circle, #00ffcc 0%, #00a896 60%, #050811 100%);
+      box-shadow: 0 0 50px rgba(0, 255, 204, 0.9);
+      transform: scale(1.15);
+    }
+
+    .listening .ring-1 {
+      animation: spin 1.5s linear infinite;
+      border-top-color: #00ffcc;
+    }
+
+    .listening .ring-3 {
+      border-color: rgba(0, 255, 204, 0.8);
+      animation: pulse-fast 0.8s ease-in-out infinite;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes spin-reverse {
+      0% { transform: rotate(360deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 0.4; }
+      50% { transform: scale(1.08); opacity: 0.9; }
+    }
+
+    @keyframes pulse-fast {
+      0%, 100% { transform: scale(1); opacity: 0.6; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+
+    .output-box {
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    #transcript {
+      font-size: 1.05rem;
+      color: #e0f7fa;
+      min-height: 24px;
+      margin-bottom: 8px;
+    }
+
+    #action-log {
+      font-size: 0.85rem;
+      color: #00ffcc;
+      font-family: monospace;
+    }
+
+    .start-btn {
+      margin-top: 15px;
+      padding: 10px 24px;
+      background: #0340ab;
+      color: white;
+      border: 1px solid #00d2ff;
+      border-radius: 25px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>AVIAN</h1>
+    <div class="status-badge" id="status">Tap "Start Avian" to Begin</div>
+  </div>
+
+  <!-- Jarvis Style Animation Core -->
+  <div class="avian-core-container" id="coreContainer" onclick="startAvian()">
+    <div class="ring ring-1"></div>
+    <div class="ring ring-2"></div>
+    <div class="ring ring-3"></div>
+    <div class="core"></div>
+  </div>
+
+  <div class="output-box">
+    <div id="transcript">"Hey Avian, turn on lights"</div>
+    <div id="action-log">Waiting for wake word...</div>
+    <button class="start-btn" id="startBtn" onclick="startAvian()">Start Avian & Keep Screen On</button>
+  </div>
+
+  <script>
+    let wakeLock = null;
+    let recognition = null;
+    let isListeningForCommand = false;
+
+    const statusEl = document.getElementById('status');
+    const transcriptEl = document.getElementById('transcript');
+    const actionLogEl = document.getElementById('action-log');
+    const coreContainer = document.getElementById('coreContainer');
+    const startBtn = document.getElementById('startBtn');
+
+    // 1. Keep Screen On (Wake Lock API)
+    async function enableWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          console.log('Wake Lock Active');
+        }
+      } catch (err) {
+        console.error('Wake Lock Error:', err);
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeLock !== null) {
+        enableWakeLock();
+      }
+    });
+
+    // 2. Voice Output (TTS)
+    function speak(text) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'en-US';
+      utterance.rate = 1.0;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    // 3. Command Parser (Here we will connect ESP8266 later)
+    function processCommand(cmd) {
+      cmd = cmd.toLowerCase();
+      actionLogEl.innerText = `Processing: "${cmd}"`;
+
+      if (cmd.includes('turn on') && cmd.includes('light')) {
+        actionLogEl.innerText = 'CMD -> RELAY 1 & 2: ON';
+        speak('Turning on the lights.');
+      } else if (cmd.includes('turn off') && cmd.includes('light')) {
+        actionLogEl.innerText = 'CMD -> RELAY 1 & 2: OFF';
+        speak('Turning off the lights.');
+      } else if (cmd.includes('turn on') && cmd.includes('fan')) {
+        actionLogEl.innerText = 'CMD -> FAN RELAY: ON';
+        speak('Turning on the fan.');
+      } else if (cmd.includes('turn off') && cmd.includes('fan')) {
+        actionLogEl.innerText = 'CMD -> FAN RELAY: OFF';
+        speak('Turning off the fan.');
+      } else if (cmd.includes('socket')) {
+        actionLogEl.innerText = 'CMD -> SOCKET TOGGLE';
+        speak('Toggling the socket.');
+      } else {
+        actionLogEl.innerText = `Unrecognized: "${cmd}"`;
+        speak('Sorry, I did not catch that device.');
+      }
+    }
+
+    // 4. Start Continuous Voice Recognition
+    function startAvian() {
+      enableWakeLock();
+      startBtn.style.display = 'none';
+      statusEl.innerText = 'Online • Always Synced';
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        statusEl.innerText = 'Browser does not support Speech API';
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-IN'; // Better for Indian English accent
+
+      recognition.onresult = (event) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          finalTranscript += event.results[i][0].transcript;
+        }
+        
+        const text = finalTranscript.toLowerCase().trim();
+        transcriptEl.innerText = text;
+
+        // Check for Wake Word "hey avian" or "avian"
+        if (text.includes('hey avian') || text.includes('avian')) {
+          coreContainer.classList.add('listening');
+          statusEl.innerText = 'Listening...';
+          
+          // If user gave the full command in one sentence (e.g., "Hey Avian turn on lights")
+          const parts = text.split('avian');
+          if (parts.length > 1 && parts[1].trim().length > 3) {
+            processCommand(parts[1].trim());
+            setTimeout(() => {
+              coreContainer.classList.remove('listening');
+              statusEl.innerText = 'Online • Always Synced';
+            }, 2000);
+          }
+        }
+      };
+
+      // Auto-restart recognition if Chrome pauses it
+      recognition.onend = () => {
+        recognition.start();
+      };
+
+      recognition.onerror = (event) => {
+        console.log('Speech error:', event.error);
+      };
+
+      recognition.start();
+      speak('Avian is online and ready.');
+    }
+  </script>
+</body>
+</html>
