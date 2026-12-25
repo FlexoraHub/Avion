@@ -11,6 +11,7 @@
       --royal-blue: #0340ab;
       --neon-active: #00ffaa;
       --neon-reply: #ffcc00;
+      --neon-error: #ff4d4d;
     }
 
     * {
@@ -52,9 +53,9 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background-color: #ff4d4d;
+      background-color: var(--neon-error);
       margin-right: 8px;
-      box-shadow: 0 0 8px #ff4d4d;
+      box-shadow: 0 0 8px var(--neon-error);
       vertical-align: middle;
     }
 
@@ -145,8 +146,8 @@
       left: 20px;
       right: 20px;
       text-align: center;
-      font-size: 0.82rem;
-      color: rgba(0, 210, 255, 0.75);
+      font-size: 0.85rem;
+      color: rgba(0, 210, 255, 0.85);
       letter-spacing: 1px;
       pointer-events: none;
     }
@@ -182,11 +183,11 @@
     <div class="ring ring-inner">AVION</div>
   </div>
 
-  <!-- Live Status Line -->
+  <!-- Live Status & Firebase Feedback Line -->
   <div class="debug-bar" id="debug-text">Tap AVION to start</div>
 
   <script>
-    // ======= FIREBASE RTDB CONFIG =======
+    // ======= உங்களுடைய FIREBASE RTDB CONFIG =======
     const FIREBASE_DB_URL = "https://flexorahome-rrs-default-rtdb.firebaseio.com";
     const ROOM_PATH = "/room1";
 
@@ -203,34 +204,41 @@
     let wakeLock = null;
     let recognition = null;
 
-    // Wake Words
     const WAKE_WORDS = [
       'avian', 'avion', 'avia', 'aviyan', 'evian', 'aeron', 'aryan', 'alien',
-      'haven', 'heavy', 'hey ai', 'hi ai', 'hey avian', 'hey avion', 'hey avia'
+      'haven', 'heavy', 'hey ai', 'hi ai', 'hey avian', 'hey avion', 'hey avia', 'ok avian'
     ];
 
-    // Device Mapping matching your Firebase /room1 keys
+    // Exact Firebase /room1 Keys
     const deviceMap = [
-      { key: 'light1', name: 'LED 1', keywords: ['led 1', 'led one', 'light 1', 'light one', 'first light', 'main light'] },
-      { key: 'light2', name: 'LED 2', keywords: ['led 2', 'led two', 'light 2', 'light two', 'second light'] },
-      { key: 'light3', name: 'Warm light', keywords: ['led 3', 'led three', 'light 3', 'light three', 'warm light', 'night light'] },
+      { key: 'light1', name: 'LED 1', keywords: ['led 1', 'led one', 'light 1', 'light one', 'first light', 'main light', 'l e d 1', 'l e d one'] },
+      { key: 'light2', name: 'LED 2', keywords: ['led 2', 'led two', 'light 2', 'light two', 'second light', 'l e d 2', 'l e d two'] },
+      { key: 'light3', name: 'Warm light', keywords: ['led 3', 'led three', 'light 3', 'light three', 'warm light', 'night light', 'l e d 3'] },
       { key: 'socket2', name: 'Socket 2', keywords: ['socket 2', 'socket two', 'second socket', 'plug 2', 'plug two'] },
       { key: 'socket', name: 'Socket 1', keywords: ['socket 1', 'socket one', 'first socket', 'plug 1', 'plug one', 'socket'] },
       { key: 'pirEnabled', name: 'PIR sensor', keywords: ['pir', 'motion sensor', 'auto light', 'sensor'] }
     ];
 
-    // 1. Send Update to Firebase RTDB
+    // 1. Send Update to Firebase RTDB & Verify Result
     async function sendToESP8266(key, value) {
+      const url = `${FIREBASE_DB_URL}${ROOM_PATH}/${key}.json`;
       try {
-        const url = `${FIREBASE_DB_URL}${ROOM_PATH}/${key}.json`;
-        await fetch(url, {
+        const res = await fetch(url, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(value)
         });
-        console.log(`[SYNC] ${ROOM_PATH}/${key} => ${value}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        debugText.style.color = '#00ffaa';
+        debugText.innerText = `FIREBASE OK: ${key} = ${value}`;
+        return true;
       } catch (err) {
-        console.error('Firebase Sync Error:', err);
+        debugText.style.color = '#ff4d4d';
+        debugText.innerText = `FIREBASE ERROR: ${err.message} (Check Rules)`;
+        console.error('Firebase Error:', err);
+        return false;
       }
     }
 
@@ -255,14 +263,13 @@
       }
     });
 
-    // 3. Speak Function (Pauses mic while talking)
+    // 3. Speak Function
     function speak(text, callback) {
       const synth = window.speechSynthesis;
       synth.cancel();
 
       isSpeaking = true;
       core.classList.add('replying');
-      debugText.innerText = `AVION: "${text}"`;
 
       if (recognition) {
         try { recognition.abort(); } catch (e) {}
@@ -293,7 +300,7 @@
       }, 4500);
     }
 
-    // 4. Wake Up Mode (9 seconds listening window)
+    // 4. Wake Up Mode
     function triggerWakeUp() {
       isAwake = true;
       core.classList.add('awake');
@@ -305,68 +312,75 @@
           isAwake = false;
           core.classList.remove('awake');
           micStatus.innerText = 'ALWAYS LISTENING';
+          debugText.style.color = 'rgba(0, 210, 255, 0.85)';
           debugText.innerText = 'Say "Hey Avian"...';
         }
       }, 9000);
     }
 
-    // 5. Smart Command Execution & Natural Voice Feedback
-    function executeCommand(cleanText) {
+    // 5. Async Command Execution (Updates Firebase FIRST, then speaks)
+    async function executeCommand(rawCmd) {
+      const cleanText = rawCmd.toLowerCase().trim();
+      debugText.style.color = '#ffcc00';
+      debugText.innerText = `Sending: "${cleanText}"`;
+
       // All ON / OFF
       if (cleanText.includes('all on') || cleanText.includes('everything on')) {
-        ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 1));
-        sendToESP8266('fanSpeed', 4);
+        await Promise.all([
+          sendToESP8266('light1', 1),
+          sendToESP8266('light2', 1),
+          sendToESP8266('light3', 1),
+          sendToESP8266('socket', 1),
+          sendToESP8266('socket2', 1),
+          sendToESP8266('fanSpeed', 4)
+        ]);
         speak('Turning on all appliances.');
         return;
       }
       if (cleanText.includes('all off') || cleanText.includes('everything off')) {
-        ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 0));
-        sendToESP8266('fanSpeed', 0);
+        await Promise.all([
+          sendToESP8266('light1', 0),
+          sendToESP8266('light2', 0),
+          sendToESP8266('light3', 0),
+          sendToESP8266('socket', 0),
+          sendToESP8266('socket2', 0),
+          sendToESP8266('fanSpeed', 0)
+        ]);
         speak('Turning off all appliances.');
         return;
       }
 
       // Fan Speed Commands (0 to 4)
       if (cleanText.includes('fan')) {
-        if (cleanText.includes('off') || cleanText.includes('stop') || cleanText.includes('zero') || cleanText.includes('0')) {
-          sendToESP8266('fanSpeed', 0);
-          speak('Fan turning off.');
-          return;
-        } else if (cleanText.includes('1') || cleanText.includes('one') || cleanText.includes('low') || cleanText.includes('slow')) {
-          sendToESP8266('fanSpeed', 1);
-          speak('Turning fan to speed 1.');
-          return;
-        } else if (cleanText.includes('2') || cleanText.includes('two') || cleanText.includes('medium')) {
-          sendToESP8266('fanSpeed', 2);
-          speak('Turning fan to speed 2.');
-          return;
-        } else if (cleanText.includes('3') || cleanText.includes('three') || cleanText.includes('high')) {
-          sendToESP8266('fanSpeed', 3);
-          speak('Turning fan to speed 3.');
-          return;
-        } else if (cleanText.includes('4') || cleanText.includes('four') || cleanText.includes('full') || cleanText.includes('max') || cleanText.includes('on')) {
-          sendToESP8266('fanSpeed', 4);
-          speak('Turning fan to speed 4.');
+        let speed = null;
+        if (cleanText.includes('off') || cleanText.includes('stop') || cleanText.includes('zero') || cleanText.includes('0')) speed = 0;
+        else if (cleanText.includes('1') || cleanText.includes('one') || cleanText.includes('low') || cleanText.includes('slow')) speed = 1;
+        else if (cleanText.includes('2') || cleanText.includes('two') || cleanText.includes('medium')) speed = 2;
+        else if (cleanText.includes('3') || cleanText.includes('three') || cleanText.includes('high')) speed = 3;
+        else if (cleanText.includes('4') || cleanText.includes('four') || cleanText.includes('full') || cleanText.includes('max') || cleanText.includes('on')) speed = 4;
+
+        if (speed !== null) {
+          const ok = await sendToESP8266('fanSpeed', speed);
+          speak(ok ? (speed === 0 ? 'Fan turning off.' : `Turning fan to speed ${speed}.`) : 'Firebase update failed.');
           return;
         }
       }
 
-      // ON / OFF Intent
+      // ON / OFF Intent (Handles "led one turn on" AND "turn on led one")
       let stateValue = null;
-      if (cleanText.includes('turn on') || cleanText.includes('switch on') || cleanText.includes('on')) stateValue = 1;
-      else if (cleanText.includes('turn off') || cleanText.includes('switch off') || cleanText.includes('off')) stateValue = 0;
+      if (/\boff\b/.test(cleanText)) stateValue = 0;
+      else if (/\bon\b/.test(cleanText)) stateValue = 1;
 
       if (stateValue !== null) {
         for (const dev of deviceMap) {
           if (dev.keywords.some(kw => cleanText.includes(kw))) {
-            sendToESP8266(dev.key, stateValue);
-            speak(`${dev.name} turning ${stateValue === 1 ? 'on' : 'off'}.`);
+            const ok = await sendToESP8266(dev.key, stateValue);
+            speak(ok ? `${dev.name} turning ${stateValue === 1 ? 'on' : 'off'}.` : 'Firebase update failed.');
             return;
           }
         }
       }
 
-      // Fallback if command didn't match any device
       speak('Sorry, I did not recognize that device command.');
     }
 
@@ -377,18 +391,18 @@
       const text = rawText.toLowerCase().trim();
       if (!text) return;
 
+      debugText.style.color = '#00d2ff';
       debugText.innerText = `Heard: "${text}"`;
 
       const hasWakeWord = WAKE_WORDS.some(w => text.includes(w));
 
-      // Step 1: Wake word only -> Reply "Yes, listening."
       if (!isAwake && hasWakeWord) {
-        // Check if user said both wake word + command together
         let remainder = text;
         WAKE_WORDS.forEach(w => {
           remainder = remainder.replace(w, '').trim();
         });
 
+        // If user said wake word + command together
         if (remainder.length > 4) {
           executeCommand(remainder);
           return;
@@ -399,7 +413,6 @@
         return;
       }
 
-      // Step 2: Awake & received command -> Execute!
       if (isAwake) {
         isAwake = false;
         core.classList.remove('awake');
