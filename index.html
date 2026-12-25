@@ -10,6 +10,7 @@
       --neon-blue: #00d2ff;
       --royal-blue: #0340ab;
       --neon-active: #00ffaa;
+      --neon-warn: #ffcc00;
     }
 
     * {
@@ -71,12 +72,15 @@
       justify-content: center;
       align-items: center;
       cursor: pointer;
+      --voice-scale: 1;
+      --voice-glow: 25px;
     }
 
     .ring {
       position: absolute;
       border-radius: 50%;
       border: 2px solid transparent;
+      transition: border-color 0.2s ease, opacity 0.2s ease;
     }
 
     .ring-outer {
@@ -85,6 +89,7 @@
       border-top: 3px solid var(--neon-blue);
       border-bottom: 3px solid var(--royal-blue);
       animation: spin 6s linear infinite;
+      transform: scale(calc(1 + (var(--voice-scale) - 1) * 0.45));
     }
 
     .ring-middle {
@@ -94,6 +99,7 @@
       border-right: 3px solid var(--neon-blue);
       animation: spin-reverse 4s linear infinite;
       opacity: 0.75;
+      transform: scale(calc(1 + (var(--voice-scale) - 1) * 0.3));
     }
 
     .ring-inner {
@@ -101,7 +107,7 @@
       height: 130px;
       background: radial-gradient(circle, rgba(0,210,255,0.18) 0%, rgba(3,64,171,0.04) 70%);
       border: 2px solid var(--neon-blue);
-      box-shadow: 0 0 25px rgba(0, 210, 255, 0.35), inset 0 0 20px rgba(0, 210, 255, 0.25);
+      box-shadow: 0 0 var(--voice-glow) rgba(0, 210, 255, 0.55), inset 0 0 20px rgba(0, 210, 255, 0.25);
       display: flex;
       justify-content: center;
       align-items: center;
@@ -110,20 +116,34 @@
       font-size: 1.15rem;
       color: var(--neon-blue);
       text-shadow: 0 0 10px var(--neon-blue);
-      transition: all 0.3s ease;
+      transform: scale(var(--voice-scale));
+      transition: border-color 0.2s ease, color 0.2s ease, text-shadow 0.2s ease;
     }
 
-    /* Pulse when command is recognized */
-    .listening .ring-inner {
+    /* Active State: Speaking / Wake Word Detected */
+    .speaking .ring-inner {
       border-color: var(--neon-active);
       color: var(--neon-active);
-      box-shadow: 0 0 40px var(--neon-active), inset 0 0 25px var(--neon-active);
-      transform: scale(1.08);
+      box-shadow: 0 0 calc(var(--voice-glow) + 15px) var(--neon-active), inset 0 0 25px var(--neon-active);
+      text-shadow: 0 0 15px var(--neon-active);
     }
 
-    .listening .ring-outer {
+    .speaking .ring-outer {
       border-top-color: var(--neon-active);
-      animation: spin 1.8s linear infinite;
+      animation: spin 1.5s linear infinite;
+    }
+
+    .speaking .ring-middle {
+      border-left-color: var(--neon-active);
+      border-right-color: var(--neon-active);
+      animation: spin-reverse 1.2s linear infinite;
+    }
+
+    /* Executing Command Flash */
+    .processing .ring-inner {
+      border-color: var(--neon-warn);
+      color: var(--neon-warn);
+      box-shadow: 0 0 55px var(--neon-warn), inset 0 0 30px var(--neon-warn);
     }
 
     @keyframes spin {
@@ -153,11 +173,11 @@
   </div>
 
   <script>
-    // ======= உங்களுடைய FIREBASE RTDB விவரங்கள் (Screenshot-படி) =======
+    // ======= உங்களுடைய FIREBASE RTDB விவரங்கள் =======
     const FIREBASE_DB_URL = "https://flexorahome-rrs-default-rtdb.firebaseio.com";
     const ROOM_PATH = "/room1";
 
-    // உங்களுடைய Exact Firebase Key Mapping
+    // Firebase Key Mapping
     const deviceMap = [
       { key: 'light1', name: 'Light 1', keywords: ['light 1', 'led 1', 'first light', 'main light', 'light one'] },
       { key: 'light2', name: 'Light 2', keywords: ['light 2', 'led 2', 'second light', 'light two'] },
@@ -170,9 +190,55 @@
     let isSystemRunning = false;
     let wakeLock = null;
     let recognition = null;
+    const core = document.getElementById('avion-core');
 
-    // 1. Firebase-க்கு நேரடியாக டேட்டா அனுப்பும் ஃபங்க்ஷன்
+    // 1. Real-Time Microphone Audio Visualizer (Web Audio API)
+    async function startVoiceVisualizer() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const analyser = audioCtx.createAnalyser();
+        const microphone = audioCtx.createMediaStreamSource(stream);
+        microphone.connect(analyser);
+
+        analyser.fftSize = 256;
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+        function animateVoice() {
+          analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) {
+            sum += dataArray[i];
+          }
+          const average = sum / dataArray.length;
+
+          // Normalize volume (0 to ~100) into CSS scale (1.0 to 1.38)
+          const voiceScale = Math.min(1.38, Math.max(1, 1 + (average / 160)));
+          const voiceGlow = Math.min(75, Math.max(25, 25 + average * 1.1));
+
+          core.style.setProperty('--voice-scale', voiceScale.toFixed(3));
+          core.style.setProperty('--voice-glow', `${voiceGlow.toFixed(0)}px`);
+
+          // Auto turn green whenever voice crosses noise threshold
+          if (average > 18) {
+            core.classList.add('speaking');
+          } else {
+            core.classList.remove('speaking');
+          }
+
+          requestAnimationFrame(animateVoice);
+        }
+
+        animateVoice();
+      } catch (err) {
+        console.error('Mic Visualizer Error:', err);
+      }
+    }
+
+    // 2. Firebase-க்கு டேட்டா அனுப்பும் ஃபங்க்ஷன்
     async function sendToESP8266(key, value) {
+      core.classList.add('processing');
+      setTimeout(() => core.classList.remove('processing'), 1000);
       try {
         const url = `${FIREBASE_DB_URL}${ROOM_PATH}/${key}.json`;
         const response = await fetch(url, {
@@ -187,7 +253,7 @@
       }
     }
 
-    // 2. Screen Wake Lock (Android 14-ல் ஸ்கிரீன் ஆஃப் ஆகாமல் இருக்க)
+    // 3. Screen Wake Lock
     async function requestWakeLock() {
       try {
         if ('wakeLock' in navigator) {
@@ -208,7 +274,7 @@
       }
     });
 
-    // 3. Voice Response (TTS)
+    // 4. Voice Response (TTS)
     function speak(text) {
       const synth = window.speechSynthesis;
       if (synth.speaking) synth.cancel();
@@ -218,41 +284,30 @@
       synth.speak(utter);
     }
 
-    // 4. Command Parser ("Hey Avian ...")
+    // 5. Command Parser ("Hey Avian ...")
     function processCommand(rawText) {
       const text = rawText.toLowerCase().trim();
+      console.log('Heard Final:', text);
 
       if (!text.includes('avian') && !text.includes('avion')) {
         return;
       }
 
-      const core = document.getElementById('avion-core');
-      core.classList.add('listening');
-      setTimeout(() => core.classList.remove('listening'), 1800);
-
-      // All ON / OFF Command
+      // All ON / OFF
       if (text.includes('all on') || text.includes('everything on')) {
-        sendToESP8266('light1', 1);
-        sendToESP8266('light2', 1);
-        sendToESP8266('light3', 1);
-        sendToESP8266('socket', 1);
-        sendToESP8266('socket2', 1);
+        ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 1));
         sendToESP8266('fanSpeed', 4);
         speak('All appliances turned on.');
         return;
       }
       if (text.includes('all off') || text.includes('everything off')) {
-        sendToESP8266('light1', 0);
-        sendToESP8266('light2', 0);
-        sendToESP8266('light3', 0);
-        sendToESP8266('socket', 0);
-        sendToESP8266('socket2', 0);
+        ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 0));
         sendToESP8266('fanSpeed', 0);
         speak('All appliances turned off.');
         return;
       }
 
-      // Fan Speed Commands (0, 1, 2, 3, 4) -> Firebase Key: fanSpeed
+      // Fan Speed Commands (0 to 4)
       if (text.includes('fan')) {
         if (text.includes('off') || text.includes('stop') || text.includes('zero')) {
           sendToESP8266('fanSpeed', 0);
@@ -287,14 +342,14 @@
         return;
       }
 
-      // Match Appliance & Send to Firebase
+      // Match Device & Send to Firebase
       let matched = false;
       for (const dev of deviceMap) {
         if (dev.keywords.some(kw => text.includes(kw))) {
           sendToESP8266(dev.key, stateValue);
           speak(`${dev.name} turned ${stateValue === 1 ? 'on' : 'off'}.`);
           matched = true;
-          break; // Prevent socket2 from also triggering socket
+          break;
         }
       }
 
@@ -303,14 +358,14 @@
       }
     }
 
-    // 5. Continuous Listening
+    // 6. Continuous Speech Recognition (Instant Reactive)
     function startSpeechRecognition() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) return;
 
       recognition = new SpeechRecognition();
       recognition.continuous = true;
-      recognition.interimResults = false;
+      recognition.interimResults = true; // Instant reaction while speaking
       recognition.lang = 'en-IN';
 
       recognition.onstart = () => {
@@ -319,8 +374,16 @@
       };
 
       recognition.onresult = (event) => {
-        const latest = event.results[event.results.length - 1][0].transcript;
-        processCommand(latest);
+        const result = event.results[event.results.length - 1];
+        const transcript = result[0].transcript;
+
+        // Show active ring glow immediately when any speech is detected
+        core.classList.add('speaking');
+
+        // Execute command once phrase is finalized
+        if (result.isFinal) {
+          processCommand(transcript);
+        }
       };
 
       recognition.onend = () => {
@@ -334,11 +397,12 @@
       recognition.start();
     }
 
-    // Tap center AVION circle once to start
+    // Master Start (Tap AVION once to enable Mic + Visualizer + WakeLock)
     function startAvianSystem() {
       if (isSystemRunning) return;
       isSystemRunning = true;
       requestWakeLock();
+      startVoiceVisualizer();
       startSpeechRecognition();
       speak('Avian online.');
     }
