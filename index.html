@@ -138,18 +138,17 @@
       animation: pulse 0.5s ease-in-out infinite alternate;
     }
 
-    /* Debug Text at Bottom */
+    /* Bottom Status Line */
     .debug-bar {
       position: fixed;
       bottom: 24px;
       left: 20px;
       right: 20px;
       text-align: center;
-      font-size: 0.85rem;
-      color: #00d2ff;
+      font-size: 0.82rem;
+      color: rgba(0, 210, 255, 0.75);
       letter-spacing: 1px;
       pointer-events: none;
-      text-shadow: 0 0 8px rgba(0, 210, 255, 0.4);
     }
 
     @keyframes spin {
@@ -183,10 +182,14 @@
     <div class="ring ring-inner">AVION</div>
   </div>
 
-  <!-- Live Debug Line (So you can see EXACTLY what Chrome heard) -->
-  <div class="debug-bar" id="debug-text">Tap the AVION circle to start</div>
+  <!-- Live Status Line -->
+  <div class="debug-bar" id="debug-text">Tap AVION to start</div>
 
   <script>
+    // ======= FIREBASE RTDB CONFIG =======
+    const FIREBASE_DB_URL = "https://flexorahome-rrs-default-rtdb.firebaseio.com";
+    const ROOM_PATH = "/room1";
+
     const core = document.getElementById('avion-core');
     const micDot = document.getElementById('mic-dot');
     const micStatus = document.getElementById('mic-status');
@@ -200,13 +203,38 @@
     let wakeLock = null;
     let recognition = null;
 
-    // Expanded Wake Words (Covers Chrome Indian-English mishearings of "Hey Avian")
+    // Wake Words
     const WAKE_WORDS = [
       'avian', 'avion', 'avia', 'aviyan', 'evian', 'aeron', 'aryan', 'alien',
-      'haven', 'heavy', 'area', 'hey', 'hi', 'hello', 'ok', 'okay'
+      'haven', 'heavy', 'hey ai', 'hi ai', 'hey avian', 'hey avion', 'hey avia'
     ];
 
-    // 1. Screen Wake Lock
+    // Device Mapping matching your Firebase /room1 keys
+    const deviceMap = [
+      { key: 'light1', name: 'LED 1', keywords: ['led 1', 'led one', 'light 1', 'light one', 'first light', 'main light'] },
+      { key: 'light2', name: 'LED 2', keywords: ['led 2', 'led two', 'light 2', 'light two', 'second light'] },
+      { key: 'light3', name: 'Warm light', keywords: ['led 3', 'led three', 'light 3', 'light three', 'warm light', 'night light'] },
+      { key: 'socket2', name: 'Socket 2', keywords: ['socket 2', 'socket two', 'second socket', 'plug 2', 'plug two'] },
+      { key: 'socket', name: 'Socket 1', keywords: ['socket 1', 'socket one', 'first socket', 'plug 1', 'plug one', 'socket'] },
+      { key: 'pirEnabled', name: 'PIR sensor', keywords: ['pir', 'motion sensor', 'auto light', 'sensor'] }
+    ];
+
+    // 1. Send Update to Firebase RTDB
+    async function sendToESP8266(key, value) {
+      try {
+        const url = `${FIREBASE_DB_URL}${ROOM_PATH}/${key}.json`;
+        await fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(value)
+        });
+        console.log(`[SYNC] ${ROOM_PATH}/${key} => ${value}`);
+      } catch (err) {
+        console.error('Firebase Sync Error:', err);
+      }
+    }
+
+    // 2. Screen Wake Lock
     async function requestWakeLock() {
       try {
         if ('wakeLock' in navigator) {
@@ -227,7 +255,7 @@
       }
     });
 
-    // 2. Speak Function (Stops mic while talking so it doesn't loop, then restarts cleanly)
+    // 3. Speak Function (Pauses mic while talking)
     function speak(text, callback) {
       const synth = window.speechSynthesis;
       synth.cancel();
@@ -236,21 +264,20 @@
       core.classList.add('replying');
       debugText.innerText = `AVION: "${text}"`;
 
-      // Temporarily pause recognition while AVION speaks
       if (recognition) {
         try { recognition.abort(); } catch (e) {}
       }
 
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'en-IN';
-      utter.rate = 1.0;
+      utter.rate = 1.02;
       utter.pitch = 0.95;
 
       const finishSpeaking = () => {
+        if (!isSpeaking) return;
         isSpeaking = false;
         core.classList.remove('replying');
         if (callback) callback();
-        // Restart mic after speaking finishes
         setTimeout(() => {
           if (isSystemRunning && !isSpeaking) startSpeechRecognition();
         }, 250);
@@ -261,13 +288,12 @@
 
       synth.speak(utter);
 
-      // Safety fallback in case Android Chrome fails to fire onend
       setTimeout(() => {
         if (isSpeaking) finishSpeaking();
       }, 4500);
     }
 
-    // 3. Wake Up Mode (8 seconds listening window)
+    // 4. Wake Up Mode (9 seconds listening window)
     function triggerWakeUp() {
       isAwake = true;
       core.classList.add('awake');
@@ -284,7 +310,67 @@
       }, 9000);
     }
 
-    // 4. Process Voice & Reply
+    // 5. Smart Command Execution & Natural Voice Feedback
+    function executeCommand(cleanText) {
+      // All ON / OFF
+      if (cleanText.includes('all on') || cleanText.includes('everything on')) {
+        ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 1));
+        sendToESP8266('fanSpeed', 4);
+        speak('Turning on all appliances.');
+        return;
+      }
+      if (cleanText.includes('all off') || cleanText.includes('everything off')) {
+        ['light1', 'light2', 'light3', 'socket', 'socket2'].forEach(k => sendToESP8266(k, 0));
+        sendToESP8266('fanSpeed', 0);
+        speak('Turning off all appliances.');
+        return;
+      }
+
+      // Fan Speed Commands (0 to 4)
+      if (cleanText.includes('fan')) {
+        if (cleanText.includes('off') || cleanText.includes('stop') || cleanText.includes('zero') || cleanText.includes('0')) {
+          sendToESP8266('fanSpeed', 0);
+          speak('Fan turning off.');
+          return;
+        } else if (cleanText.includes('1') || cleanText.includes('one') || cleanText.includes('low') || cleanText.includes('slow')) {
+          sendToESP8266('fanSpeed', 1);
+          speak('Turning fan to speed 1.');
+          return;
+        } else if (cleanText.includes('2') || cleanText.includes('two') || cleanText.includes('medium')) {
+          sendToESP8266('fanSpeed', 2);
+          speak('Turning fan to speed 2.');
+          return;
+        } else if (cleanText.includes('3') || cleanText.includes('three') || cleanText.includes('high')) {
+          sendToESP8266('fanSpeed', 3);
+          speak('Turning fan to speed 3.');
+          return;
+        } else if (cleanText.includes('4') || cleanText.includes('four') || cleanText.includes('full') || cleanText.includes('max') || cleanText.includes('on')) {
+          sendToESP8266('fanSpeed', 4);
+          speak('Turning fan to speed 4.');
+          return;
+        }
+      }
+
+      // ON / OFF Intent
+      let stateValue = null;
+      if (cleanText.includes('turn on') || cleanText.includes('switch on') || cleanText.includes('on')) stateValue = 1;
+      else if (cleanText.includes('turn off') || cleanText.includes('switch off') || cleanText.includes('off')) stateValue = 0;
+
+      if (stateValue !== null) {
+        for (const dev of deviceMap) {
+          if (dev.keywords.some(kw => cleanText.includes(kw))) {
+            sendToESP8266(dev.key, stateValue);
+            speak(`${dev.name} turning ${stateValue === 1 ? 'on' : 'off'}.`);
+            return;
+          }
+        }
+      }
+
+      // Fallback if command didn't match any device
+      speak('Sorry, I did not recognize that device command.');
+    }
+
+    // 6. Voice Handler
     function handleSpeech(rawText) {
       if (isSpeaking) return;
 
@@ -295,25 +381,36 @@
 
       const hasWakeWord = WAKE_WORDS.some(w => text.includes(w));
 
-      // If sleeping and heard Wake Word (like "Hey Avian") -> Reply "Yes, listening."
+      // Step 1: Wake word only -> Reply "Yes, listening."
       if (!isAwake && hasWakeWord) {
+        // Check if user said both wake word + command together
+        let remainder = text;
+        WAKE_WORDS.forEach(w => {
+          remainder = remainder.replace(w, '').trim();
+        });
+
+        if (remainder.length > 4) {
+          executeCommand(remainder);
+          return;
+        }
+
         triggerWakeUp();
-        speak("Yes, listening.");
+        speak('Yes, listening.');
         return;
       }
 
-      // If already awake and user gave a command -> Reply back
+      // Step 2: Awake & received command -> Execute!
       if (isAwake) {
         isAwake = false;
         core.classList.remove('awake');
         micStatus.innerText = 'ALWAYS LISTENING';
         if (awakeTimer) clearTimeout(awakeTimer);
 
-        speak(`You said ${text}`);
+        executeCommand(text);
       }
     }
 
-    // 5. Speech Recognition Engine
+    // 7. Speech Recognition Engine
     function startSpeechRecognition() {
       if (isSpeaking) return;
 
@@ -329,7 +426,7 @@
 
       recognition = new SpeechRecognition();
       recognition.continuous = false;
-      recognition.interimResults = false; // Waits for clean full word before replying
+      recognition.interimResults = false;
       recognition.lang = 'en-IN';
 
       recognition.onstart = () => {
@@ -361,7 +458,7 @@
       } catch (e) {}
     }
 
-    // Master Start (Tap AVION circle once)
+    // Master Start
     function startAvianSystem() {
       if (isSystemRunning) return;
       isSystemRunning = true;
