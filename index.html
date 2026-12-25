@@ -213,7 +213,7 @@
   </div>
 
   <!-- Jarvis Core Animation -->
-  <div class="core-container" id="avion-core" onclick="startAvianSystem()">
+  <div class="core-container" id="avion-core" onclick="startAVIONSystem()">
     <div class="ring ring-outer"></div>
     <div class="ring ring-middle"></div>
     <div class="ring ring-inner">AVION</div>
@@ -222,7 +222,7 @@
   <!-- Voice Feedback Text -->
   <div class="transcript-box">
     <div id="status-text">Tap core to initialize AVION</div>
-    <div id="transcript">"Hey Avian, turn on light 1"</div>
+    <div id="transcript">"Hey AVION, turn on light 1"</div>
   </div>
 
   <!-- 8-Channel Relay Live Sync Dashboard -->
@@ -310,13 +310,13 @@
       // fetch(`http://ESP8266_IP/control?relay=${index+1}&state=${newState ? 1 : 0}`)
     }
 
-    // 5. Command Parser ("Hey Avian ...")
+    // 5. Command Parser ("Hey AVION ...")
     function processCommand(rawText) {
       const text = rawText.toLowerCase().trim();
       document.getElementById('transcript').innerText = `"${text}"`;
 
       // Check Wake Word
-      if (!text.includes('avian') && !text.includes('avion')) {
+      if (!text.includes('AVION') && !text.includes('avion')) {
         return; // Ignore background noise without wake word
       }
 
@@ -377,7 +377,7 @@
       recognition.onstart = () => {
         document.getElementById('mic-dot').classList.add('active');
         document.getElementById('mic-status').innerText = 'ALWAYS LISTENING';
-        document.getElementById('status-text').innerText = 'Say "Hey Avian..." followed by a command';
+        document.getElementById('status-text').innerText = 'Say "Hey AVION..." followed by a command';
       };
 
       recognition.onresult = (event) => {
@@ -402,12 +402,12 @@
     }
 
     // Master Start Function (Needs 1 tap on Android Chrome for Mic + WakeLock permissions)
-    function startAvianSystem() {
+    function startAVIONSystem() {
       if (isSystemRunning) return;
       isSystemRunning = true;
       requestWakeLock();
       startSpeechRecognition();
-      speak('Avian system online and standing by.');
+      speak('AVION system online and standing by.');
     }
 
     // Initialize UI
