@@ -236,7 +236,7 @@
         return true;
       } catch (err) {
         debugText.style.color = '#ff4d4d';
-        debugText.innerText = `FIREBASE ERROR: ${err.message} (Check Rules)`;
+        debugText.innerText = `FIREBASE ERROR: ${err.message}`;
         console.error('Firebase Error:', err);
         return false;
       }
@@ -313,9 +313,21 @@
           core.classList.remove('awake');
           micStatus.innerText = 'ALWAYS LISTENING';
           debugText.style.color = 'rgba(0, 210, 255, 0.85)';
-          debugText.innerText = 'Say "Hey Avian"...';
+          debugText.innerText = 'Say a command or "Hey Avian"...';
         }
       }, 9000);
+    }
+
+    // Check if text contains a direct appliance command
+    function isDirectDeviceCommand(text) {
+      if (text.includes('all on') || text.includes('all off') || text.includes('everything on') || text.includes('everything off')) {
+        return true;
+      }
+      if (text.includes('fan')) return true;
+      for (const dev of deviceMap) {
+        if (dev.keywords.some(kw => text.includes(kw))) return true;
+      }
+      return false;
     }
 
     // 5. Async Command Execution (Updates Firebase FIRST, then speaks)
@@ -366,7 +378,7 @@
         }
       }
 
-      // ON / OFF Intent (Handles "led one turn on" AND "turn on led one")
+      // ON / OFF Intent
       let stateValue = null;
       if (/\boff\b/.test(cleanText)) stateValue = 0;
       else if (/\bon\b/.test(cleanText)) stateValue = 1;
@@ -384,7 +396,7 @@
       speak('Sorry, I did not recognize that device command.');
     }
 
-    // 6. Voice Handler
+    // 6. Voice Handler (Executes direct commands OR wake word)
     function handleSpeech(rawText) {
       if (isSpeaking) return;
 
@@ -394,20 +406,24 @@
       debugText.style.color = '#00d2ff';
       debugText.innerText = `Heard: "${text}"`;
 
+      // Direct command (e.g. "led 1 turn on") executes immediately without needing wake word!
+      if (isDirectDeviceCommand(text)) {
+        isAwake = false;
+        core.classList.remove('awake');
+        micStatus.innerText = 'ALWAYS LISTENING';
+        if (awakeTimer) clearTimeout(awakeTimer);
+
+        let cleanCmd = text;
+        WAKE_WORDS.forEach(w => {
+          cleanCmd = cleanCmd.replace(w, '').trim();
+        });
+        executeCommand(cleanCmd);
+        return;
+      }
+
       const hasWakeWord = WAKE_WORDS.some(w => text.includes(w));
 
       if (!isAwake && hasWakeWord) {
-        let remainder = text;
-        WAKE_WORDS.forEach(w => {
-          remainder = remainder.replace(w, '').trim();
-        });
-
-        // If user said wake word + command together
-        if (remainder.length > 4) {
-          executeCommand(remainder);
-          return;
-        }
-
         triggerWakeUp();
         speak('Yes, listening.');
         return;
@@ -418,7 +434,6 @@
         core.classList.remove('awake');
         micStatus.innerText = 'ALWAYS LISTENING';
         if (awakeTimer) clearTimeout(awakeTimer);
-
         executeCommand(text);
       }
     }
