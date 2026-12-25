@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>AVION</title>
+  <title>AVION v2.0</title>
   <style>
     :root {
       --bg-dark: #050a14;
@@ -33,7 +33,6 @@
       position: relative;
     }
 
-    /* Minimal Top Header */
     .header {
       position: fixed;
       top: 20px;
@@ -64,7 +63,6 @@
       box-shadow: 0 0 10px var(--neon-active);
     }
 
-    /* Centered AVION Core Animation */
     .core-container {
       position: relative;
       width: 240px;
@@ -115,7 +113,6 @@
       text-shadow: 0 0 10px var(--neon-blue);
     }
 
-    /* Active State: Awake & Listening */
     .awake .ring-inner {
       border-color: var(--neon-active);
       color: var(--neon-active);
@@ -130,7 +127,6 @@
       animation: spin 1.2s linear infinite;
     }
 
-    /* Speaking/Replying State */
     .replying .ring-inner {
       border-color: var(--neon-reply);
       color: var(--neon-reply);
@@ -139,7 +135,6 @@
       animation: pulse 0.5s ease-in-out infinite alternate;
     }
 
-    /* Bottom Status Line */
     .debug-bar {
       position: fixed;
       bottom: 24px;
@@ -170,24 +165,20 @@
 </head>
 <body>
 
-  <!-- Minimal Status Bar -->
   <div class="header">
     <div><span id="mic-dot" class="status-dot"></span><span id="mic-status">TAP AVION</span></div>
     <div><span id="wake-status">WAKE LOCK: OFF</span></div>
   </div>
 
-  <!-- Centered AVION Core Animation -->
   <div class="core-container" id="avion-core" onclick="startAvianSystem()">
     <div class="ring ring-outer"></div>
     <div class="ring ring-middle"></div>
     <div class="ring ring-inner">AVION</div>
   </div>
 
-  <!-- Live Status & Firebase Feedback Line -->
-  <div class="debug-bar" id="debug-text">Tap AVION to start</div>
+  <div class="debug-bar" id="debug-text">v2.0 • Tap AVION to start</div>
 
   <script>
-    // ======= உங்களுடைய FIREBASE RTDB CONFIG =======
     const FIREBASE_DB_URL = "https://flexorahome-rrs-default-rtdb.firebaseio.com";
     const ROOM_PATH = "/room1";
 
@@ -206,10 +197,9 @@
 
     const WAKE_WORDS = [
       'avian', 'avion', 'avia', 'aviyan', 'evian', 'aeron', 'aryan', 'alien',
-      'haven', 'heavy', 'hey ai', 'hi ai', 'hey avian', 'hey avion', 'hey avia', 'ok avian'
+      'haven', 'heavy', 'hey ai', 'hi ai', 'hey avian', 'hey avion', 'hey avia', 'ok avian', 'hey'
     ];
 
-    // Exact Firebase /room1 Keys
     const deviceMap = [
       { key: 'light1', name: 'LED 1', keywords: ['led 1', 'led one', 'light 1', 'light one', 'first light', 'main light', 'l e d 1', 'l e d one'] },
       { key: 'light2', name: 'LED 2', keywords: ['led 2', 'led two', 'light 2', 'light two', 'second light', 'l e d 2', 'l e d two'] },
@@ -219,7 +209,6 @@
       { key: 'pirEnabled', name: 'PIR sensor', keywords: ['pir', 'motion sensor', 'auto light', 'sensor'] }
     ];
 
-    // 1. Send Update to Firebase RTDB & Verify Result
     async function sendToESP8266(key, value) {
       const url = `${FIREBASE_DB_URL}${ROOM_PATH}/${key}.json`;
       try {
@@ -228,21 +217,17 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(value)
         });
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         debugText.style.color = '#00ffaa';
         debugText.innerText = `FIREBASE OK: ${key} = ${value}`;
         return true;
       } catch (err) {
         debugText.style.color = '#ff4d4d';
         debugText.innerText = `FIREBASE ERROR: ${err.message}`;
-        console.error('Firebase Error:', err);
         return false;
       }
     }
 
-    // 2. Screen Wake Lock
     async function requestWakeLock() {
       try {
         if ('wakeLock' in navigator) {
@@ -252,9 +237,7 @@
             wakeStatus.innerText = 'WAKE LOCK: OFF';
           });
         }
-      } catch (err) {
-        console.error('WakeLock error:', err);
-      }
+      } catch (err) {}
     }
 
     document.addEventListener('visibilitychange', () => {
@@ -263,7 +246,6 @@
       }
     });
 
-    // 3. Speak Function
     function speak(text, callback) {
       const synth = window.speechSynthesis;
       synth.cancel();
@@ -292,15 +274,13 @@
 
       utter.onend = finishSpeaking;
       utter.onerror = finishSpeaking;
-
       synth.speak(utter);
 
       setTimeout(() => {
         if (isSpeaking) finishSpeaking();
-      }, 4500);
+      }, 4000);
     }
 
-    // 4. Wake Up Mode
     function triggerWakeUp() {
       isAwake = true;
       core.classList.add('awake');
@@ -313,30 +293,22 @@
           core.classList.remove('awake');
           micStatus.innerText = 'ALWAYS LISTENING';
           debugText.style.color = 'rgba(0, 210, 255, 0.85)';
-          debugText.innerText = 'Say a command or "Hey Avian"...';
+          debugText.innerText = 'v2.0 • Ready';
         }
       }, 9000);
     }
 
-    // Check if text contains a direct appliance command
     function isDirectDeviceCommand(text) {
-      if (text.includes('all on') || text.includes('all off') || text.includes('everything on') || text.includes('everything off')) {
-        return true;
-      }
+      if (text.includes('all on') || text.includes('all off') || text.includes('everything on') || text.includes('everything off')) return true;
       if (text.includes('fan')) return true;
-      for (const dev of deviceMap) {
-        if (dev.keywords.some(kw => text.includes(kw))) return true;
-      }
-      return false;
+      return deviceMap.some(dev => dev.keywords.some(kw => text.includes(kw)));
     }
 
-    // 5. Async Command Execution (Updates Firebase FIRST, then speaks)
     async function executeCommand(rawCmd) {
       const cleanText = rawCmd.toLowerCase().trim();
       debugText.style.color = '#ffcc00';
       debugText.innerText = `Sending: "${cleanText}"`;
 
-      // All ON / OFF
       if (cleanText.includes('all on') || cleanText.includes('everything on')) {
         await Promise.all([
           sendToESP8266('light1', 1),
@@ -349,6 +321,7 @@
         speak('Turning on all appliances.');
         return;
       }
+
       if (cleanText.includes('all off') || cleanText.includes('everything off')) {
         await Promise.all([
           sendToESP8266('light1', 0),
@@ -362,7 +335,6 @@
         return;
       }
 
-      // Fan Speed Commands (0 to 4)
       if (cleanText.includes('fan')) {
         let speed = null;
         if (cleanText.includes('off') || cleanText.includes('stop') || cleanText.includes('zero') || cleanText.includes('0')) speed = 0;
@@ -378,7 +350,6 @@
         }
       }
 
-      // ON / OFF Intent
       let stateValue = null;
       if (/\boff\b/.test(cleanText)) stateValue = 0;
       else if (/\bon\b/.test(cleanText)) stateValue = 1;
@@ -393,20 +364,17 @@
         }
       }
 
-      speak('Sorry, I did not recognize that device command.');
+      speak('Command not matched.');
     }
 
-    // 6. Voice Handler (Executes direct commands OR wake word)
     function handleSpeech(rawText) {
       if (isSpeaking) return;
-
       const text = rawText.toLowerCase().trim();
       if (!text) return;
 
       debugText.style.color = '#00d2ff';
       debugText.innerText = `Heard: "${text}"`;
 
-      // Direct command (e.g. "led 1 turn on") executes immediately without needing wake word!
       if (isDirectDeviceCommand(text)) {
         isAwake = false;
         core.classList.remove('awake');
@@ -414,16 +382,12 @@
         if (awakeTimer) clearTimeout(awakeTimer);
 
         let cleanCmd = text;
-        WAKE_WORDS.forEach(w => {
-          cleanCmd = cleanCmd.replace(w, '').trim();
-        });
+        WAKE_WORDS.forEach(w => { cleanCmd = cleanCmd.replace(w, '').trim(); });
         executeCommand(cleanCmd);
         return;
       }
 
-      const hasWakeWord = WAKE_WORDS.some(w => text.includes(w));
-
-      if (!isAwake && hasWakeWord) {
+      if (!isAwake && WAKE_WORDS.some(w => text.includes(w))) {
         triggerWakeUp();
         speak('Yes, listening.');
         return;
@@ -438,19 +402,15 @@
       }
     }
 
-    // 7. Speech Recognition Engine
     function startSpeechRecognition() {
       if (isSpeaking) return;
-
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
-        debugText.innerText = 'Speech API not supported. Use Google Chrome.';
+        debugText.innerText = 'Use Google Chrome.';
         return;
       }
 
-      try {
-        if (recognition) recognition.abort();
-      } catch (e) {}
+      try { if (recognition) recognition.abort(); } catch (e) {}
 
       recognition = new SpeechRecognition();
       recognition.continuous = false;
@@ -463,8 +423,7 @@
       };
 
       recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        handleSpeech(transcript);
+        handleSpeech(event.results[0][0].transcript);
       };
 
       recognition.onerror = (event) => {
@@ -475,18 +434,13 @@
 
       recognition.onend = () => {
         if (isSystemRunning && !isSpeaking) {
-          setTimeout(() => {
-            try { recognition.start(); } catch (e) {}
-          }, 250);
+          setTimeout(() => { try { recognition.start(); } catch (e) {} }, 250);
         }
       };
 
-      try {
-        recognition.start();
-      } catch (e) {}
+      try { recognition.start(); } catch (e) {}
     }
 
-    // Master Start
     function startAvianSystem() {
       if (isSystemRunning) return;
       isSystemRunning = true;
