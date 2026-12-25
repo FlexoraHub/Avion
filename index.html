@@ -138,17 +138,18 @@
       animation: pulse 0.5s ease-in-out infinite alternate;
     }
 
-    /* Tiny Debug Text at Bottom (To verify what mic hears) */
+    /* Debug Text at Bottom */
     .debug-bar {
       position: fixed;
-      bottom: 20px;
+      bottom: 24px;
       left: 20px;
       right: 20px;
       text-align: center;
-      font-size: 0.72rem;
-      color: rgba(0, 210, 255, 0.55);
+      font-size: 0.85rem;
+      color: #00d2ff;
       letter-spacing: 1px;
       pointer-events: none;
+      text-shadow: 0 0 8px rgba(0, 210, 255, 0.4);
     }
 
     @keyframes spin {
@@ -171,7 +172,7 @@
 
   <!-- Minimal Status Bar -->
   <div class="header">
-    <div><span id="mic-dot" class="status-dot"></span><span id="mic-status">TAP AVION TO START</span></div>
+    <div><span id="mic-dot" class="status-dot"></span><span id="mic-status">TAP AVION</span></div>
     <div><span id="wake-status">WAKE LOCK: OFF</span></div>
   </div>
 
@@ -182,8 +183,8 @@
     <div class="ring ring-inner">AVION</div>
   </div>
 
-  <!-- Tiny Debug Text -->
-  <div class="debug-bar" id="debug-text">Waiting to start...</div>
+  <!-- Live Debug Line (So you can see EXACTLY what Chrome heard) -->
+  <div class="debug-bar" id="debug-text">Tap the AVION circle to start</div>
 
   <script>
     const core = document.getElementById('avion-core');
@@ -199,10 +200,10 @@
     let wakeLock = null;
     let recognition = null;
 
-    // Wake Words (Includes common Chrome Indian-English mishearings of "Hey Avian")
+    // Expanded Wake Words (Covers Chrome Indian-English mishearings of "Hey Avian")
     const WAKE_WORDS = [
-      'avian', 'avion', 'avia', 'aviyan', 'evian', 'aeron',
-      'haven', 'hey avian', 'hey avion', 'hey avia', 'hi avian', 'ok avian'
+      'avian', 'avion', 'avia', 'aviyan', 'evian', 'aeron', 'aryan', 'alien',
+      'haven', 'heavy', 'area', 'hey', 'hi', 'hello', 'ok', 'okay'
     ];
 
     // 1. Screen Wake Lock
@@ -226,40 +227,51 @@
       }
     });
 
-    // 2. Speak Function (Pauses mic recognition while AVION talks so it doesn't hear itself)
+    // 2. Speak Function (Stops mic while talking so it doesn't loop, then restarts cleanly)
     function speak(text, callback) {
       const synth = window.speechSynthesis;
-      if (synth.speaking) synth.cancel();
+      synth.cancel();
 
       isSpeaking = true;
       core.classList.add('replying');
       debugText.innerText = `AVION: "${text}"`;
+
+      // Temporarily pause recognition while AVION speaks
+      if (recognition) {
+        try { recognition.abort(); } catch (e) {}
+      }
 
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'en-IN';
       utter.rate = 1.0;
       utter.pitch = 0.95;
 
-      utter.onend = () => {
+      const finishSpeaking = () => {
         isSpeaking = false;
         core.classList.remove('replying');
         if (callback) callback();
+        // Restart mic after speaking finishes
+        setTimeout(() => {
+          if (isSystemRunning && !isSpeaking) startSpeechRecognition();
+        }, 250);
       };
 
-      utter.onerror = () => {
-        isSpeaking = false;
-        core.classList.remove('replying');
-        if (callback) callback();
-      };
+      utter.onend = finishSpeaking;
+      utter.onerror = finishSpeaking;
 
       synth.speak(utter);
+
+      // Safety fallback in case Android Chrome fails to fire onend
+      setTimeout(() => {
+        if (isSpeaking) finishSpeaking();
+      }, 4500);
     }
 
     // 3. Wake Up Mode (8 seconds listening window)
     function triggerWakeUp() {
       isAwake = true;
       core.classList.add('awake');
-      micStatus.innerText = 'LISTENING...';
+      micStatus.innerText = 'ACTIVE LISTENING';
 
       if (awakeTimer) clearTimeout(awakeTimer);
       awakeTimer = setTimeout(() => {
@@ -273,61 +285,51 @@
     }
 
     // 4. Process Voice & Reply
-    function handleSpeech(rawText, isFinal) {
-      if (isSpeaking) return; // Ignore own voice
+    function handleSpeech(rawText) {
+      if (isSpeaking) return;
 
       const text = rawText.toLowerCase().trim();
+      if (!text) return;
+
       debugText.innerText = `Heard: "${text}"`;
 
       const hasWakeWord = WAKE_WORDS.some(w => text.includes(w));
 
-      // If Wake Word heard while sleeping -> Reply immediately!
-      if (hasWakeWord && !isAwake) {
+      // If sleeping and heard Wake Word (like "Hey Avian") -> Reply "Yes, listening."
+      if (!isAwake && hasWakeWord) {
         triggerWakeUp();
-        speak("Yes, I'm listening.");
+        speak("Yes, listening.");
         return;
       }
 
-      if (!isFinal) return;
-      if (!isAwake) return;
+      // If already awake and user gave a command -> Reply back
+      if (isAwake) {
+        isAwake = false;
+        core.classList.remove('awake');
+        micStatus.innerText = 'ALWAYS LISTENING';
+        if (awakeTimer) clearTimeout(awakeTimer);
 
-      // Remove wake word if user spoke both in one sentence
-      let cleanText = text;
-      WAKE_WORDS.forEach(w => {
-        cleanText = cleanText.replace(w, '').trim();
-      });
-
-      if (cleanText.length < 3) return;
-
-      // Reset awake state and reply to command
-      isAwake = false;
-      core.classList.remove('awake');
-      micStatus.innerText = 'ALWAYS LISTENING';
-      if (awakeTimer) clearTimeout(awakeTimer);
-
-      if (cleanText.includes('how are you')) {
-        speak("I am doing great and ready to control your smart home.");
-      } else if (cleanText.includes('light') || cleanText.includes('fan') || cleanText.includes('socket')) {
-        speak(`Got it. I heard your command: ${cleanText}. Next step we will link this to ESP8266.`);
-      } else if (cleanText.includes('time')) {
-        const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        speak(`The time is ${now}.`);
-      } else {
-        speak(`You said ${cleanText}.`);
+        speak(`You said ${text}`);
       }
     }
 
-    // 5. Speech Recognition Engine (Auto-restarts cleanly on Android Chrome)
+    // 5. Speech Recognition Engine
     function startSpeechRecognition() {
+      if (isSpeaking) return;
+
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
-        debugText.innerText = 'Speech API not supported. Please use Google Chrome.';
+        debugText.innerText = 'Speech API not supported. Use Google Chrome.';
         return;
       }
 
+      try {
+        if (recognition) recognition.abort();
+      } catch (e) {}
+
       recognition = new SpeechRecognition();
-      recognition.continuous = false; // Safer on Android 14 Chrome (auto-restarts below)
-      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.interimResults = false; // Waits for clean full word before replying
       recognition.lang = 'en-IN';
 
       recognition.onstart = () => {
@@ -336,23 +338,18 @@
       };
 
       recognition.onresult = (event) => {
-        let transcript = '';
-        let isFinal = false;
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-          if (event.results[i].isFinal) isFinal = true;
-        }
-        handleSpeech(transcript, isFinal);
+        const transcript = event.results[0][0].transcript;
+        handleSpeech(transcript);
       };
 
       recognition.onerror = (event) => {
-        if (event.error !== 'no-speech') {
-          debugText.innerText = `Mic info: ${event.error}`;
+        if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          debugText.innerText = `Mic Error: ${event.error}`;
         }
       };
 
       recognition.onend = () => {
-        if (isSystemRunning) {
+        if (isSystemRunning && !isSpeaking) {
           setTimeout(() => {
             try { recognition.start(); } catch (e) {}
           }, 250);
@@ -369,9 +366,7 @@
       if (isSystemRunning) return;
       isSystemRunning = true;
       requestWakeLock();
-      speak('Avian online. Say Hey Avian to talk to me.', () => {
-        startSpeechRecognition();
-      });
+      speak('Avian online.');
     }
   </script>
 </body>
